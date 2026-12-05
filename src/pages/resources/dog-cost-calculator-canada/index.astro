@@ -4,6 +4,7 @@ import Breadcrumbs from "../../../components/Breadcrumbs.astro";
 import ImageWithFallback from "../../../components/ImageWithFallback.astro";
 import Section from "../../../components/Section.astro";
 import dogBreeds from "../../../data/generated/dog-breeds.json";
+import { ovmaCanineCostSource } from "../../../utils/dog-cost-calculator.js";
 import { breadcrumbSchema } from "../../../utils/content.js";
 
 const breadcrumbs = [
@@ -76,89 +77,7 @@ const structuredData = [
   }
 ];
 
-const calculatorData = {
-  adultDogBaseCosts: {
-    vetRoutine: 2137,
-    food: 1418,
-    insurance: 1402,
-    essentials: 136,
-    licence: 25
-  },
-  puppyFirstYearBaseCosts: {
-    veterinaryCareMale: 2206,
-    veterinaryCareFemale: 2308,
-    nutrition: 910,
-    essentials: 394,
-    obedienceClasses: 555,
-    licence: 25,
-    insurance: 1402
-  },
-  sizeFoodMultipliers: {
-    small: 0.72,
-    medium: 1,
-    large: 1.25,
-    giant: 1.55
-  },
-  sizeInsuranceMultipliers: {
-    small: 0.9,
-    medium: 1,
-    large: 1.12,
-    giant: 1.25
-  },
-  sizeCareMultipliers: {
-    small: 0.85,
-    medium: 1,
-    large: 1.12,
-    giant: 1.25
-  },
-  lifeStageVetMultipliers: {
-    puppy: 1.08,
-    adult: 1,
-    senior: 1.35
-  },
-  lifeStageInsuranceMultipliers: {
-    puppy: 0.95,
-    adult: 1,
-    senior: 1.45
-  },
-  foodTierMultipliers: {
-    budget: 0.72,
-    standard: 1,
-    premium: 1.35,
-    fresh: 1.85,
-    prescription: 1.65
-  },
-  insuranceOptionMultipliers: {
-    none: 0,
-    basic: 0.55,
-    standard: 1,
-    premium: 1.35,
-    unsure: 1
-  },
-  groomingAnnual: {
-    low: 120,
-    moderate: 520,
-    high: 980,
-    unsure: 360
-  },
-  trainingAnnual: {
-    none: 0,
-    occasional: 300,
-    regular: 900,
-    behaviour: 1800
-  },
-  careServicesAnnual: {
-    none: 0,
-    occasional: 600,
-    regular: 2400,
-    frequent: 5200
-  },
-  startupCosts: {
-    none: 0,
-    basic: 350,
-    fuller: 700
-  }
-};
+
 ---
 
 <Layout
@@ -196,12 +115,12 @@ const calculatorData = {
               <p class="summary">Answer a few questions and the estimate updates automatically.</p>
             </div>
             <div class="cost-source-badge">
-              <strong>$5,118</strong>
-              <span>adult baseline</span>
+              <strong>$4,993</strong>
+              <span>Ontario adult benchmark</span>
             </div>
           </div>
 
-          <form class="cost-form" data-cost-form>
+          <form class="cost-form" data-cost-form data-breeds={JSON.stringify(breedOptions)}>
             <fieldset class="cost-filter-group">
               <legend>
                 <span>1</span>
@@ -391,7 +310,8 @@ const calculatorData = {
           </div>
 
           <div class="cost-breakdown-wrap">
-            <h3>Dog ownership cost breakdown</h3>
+            <h3>Ongoing cost breakdown</h3>
+            <p data-cost-stage-note></p>
             <div class="table-wrap">
               <table>
                 <thead>
@@ -406,6 +326,15 @@ const calculatorData = {
             </div>
           </div>
 
+          <details class="cost-breakdown-wrap">
+            <summary>See first-year estimate details</summary>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Category</th><th>First year</th></tr></thead>
+                <tbody data-first-year-breakdown></tbody>
+              </table>
+            </div>
+          </details>
           <div class="cost-guidance-grid" data-cost-guidance></div>
           <p class="cost-note" data-cost-note></p>
         </section>
@@ -453,11 +382,15 @@ const calculatorData = {
   <Section id="cost-sources" title="Sources and Assumptions">
     <div class="cost-content">
       <p>
-        The default adult dog baseline uses OVMA 2025 cost categories for veterinary care, food, pet insurance,
-        essentials, toys, and licensing. Puppy first-year defaults are kept separate from ongoing adult costs.
+        The OVMA's 2026–27 Ontario benchmarks are CAD $4,993 per adult dog per year and $5,142–$5,245
+        for a puppy's first year, including estimated insurance. These provincial averages are not the total for
+        your selections. For puppies, this tool uses the lower published veterinary scenario; selected starter supplies
+        and training replace the benchmark's allowances rather than being added on top. For a puppy, the long-term
+        estimates use adult costs after year one. Confirm which veterinary services your adoption fee already includes
+        before adding separate charges.
       </p>
       <ul>
-        <li><a href="https://www.ovma.org/" target="_blank" rel="noreferrer">Ontario Veterinary Medical Association: 2025 canine cost-of-care data</a></li>
+        <li><a href={ovmaCanineCostSource} target="_blank" rel="noreferrer">Ontario Veterinary Medical Association: 2026–27 canine cost-of-care data (PDF)</a></li>
         <li><a href="https://www.rover.com/ca/blog/" target="_blank" rel="noreferrer">Rover Canada pet parent cost guides</a></li>
         <li><a href="https://agriculture.canada.ca/en" target="_blank" rel="noreferrer">Agriculture and Agri-Food Canada: Canadian pet food industry reporting</a></li>
       </ul>
@@ -483,19 +416,23 @@ const calculatorData = {
   </Section>
 </Layout>
 
-<script is:inline define:vars={{ calculatorData, breedOptions }}>
+<script>
+  import { calculateDogCosts } from "../../../utils/dog-cost-calculator.js";
   (() => {
     const form = document.querySelector("[data-cost-form]");
     const breakdown = document.querySelector("[data-cost-breakdown]");
+    const firstYearBreakdown = document.querySelector("[data-first-year-breakdown]");
+    const stageNote = document.querySelector("[data-cost-stage-note]");
     const guidance = document.querySelector("[data-cost-guidance]");
     const note = document.querySelector("[data-cost-note]");
     const emergencySelect = document.querySelector("[data-emergency-select]");
     const customEmergency = document.querySelector("[data-custom-emergency]");
     const viewButtons = Array.from(document.querySelectorAll("[data-cost-view]"));
-    if (!form || !breakdown || !guidance) return;
+    if (!(form instanceof HTMLFormElement) || !breakdown || !firstYearBreakdown || !stageNote || !guidance) return;
 
     let currentView = "monthly";
 
+    const breedOptions = JSON.parse(form.dataset.breeds || "[]");
     const breedMeta = Object.fromEntries(breedOptions.map((breed) => [breed.name, breed]));
     const currency = (value) =>
       Math.round(Number(value || 0)).toLocaleString("en-CA", {
@@ -511,10 +448,6 @@ const calculatorData = {
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
     const valueFor = (name) => new FormData(form).get(name) || "";
-    const base = calculatorData.adultDogBaseCosts;
-    const puppyBase = calculatorData.puppyFirstYearBaseCosts;
-    const multiplier = (group, key, fallback = 1) => calculatorData[group]?.[key] ?? fallback;
-
     const annualEmergencyFund = () => {
       const selected = valueFor("emergencyFund");
       if (selected === "custom") {
@@ -523,53 +456,10 @@ const calculatorData = {
       return Math.max(0, Number.parseFloat(selected || "0") || 0) * 12;
     };
 
-    const calculate = () => {
-      const lifeStage = valueFor("lifeStage") || "adult";
-      const size = valueFor("size") || "medium";
-      const foodTier = valueFor("foodTier") || "standard";
-      const insurance = valueFor("insurance") || "standard";
-      const grooming = valueFor("grooming") || "moderate";
-      const training = valueFor("training") || "none";
-      const careServices = valueFor("careServices") || "none";
-      const startup = valueFor("startup") || "none";
-      const emergencyFund = annualEmergencyFund();
-
-      const costs = {
-        "Food": base.food * multiplier("sizeFoodMultipliers", size) * multiplier("foodTierMultipliers", foodTier),
-        "Routine veterinary care": base.vetRoutine * multiplier("lifeStageVetMultipliers", lifeStage),
-        "Pet insurance": base.insurance * multiplier("insuranceOptionMultipliers", insurance, 0) * multiplier("sizeInsuranceMultipliers", size) * multiplier("lifeStageInsuranceMultipliers", lifeStage),
-        "Essentials and toys": base.essentials,
-        "Licence planning amount": base.licence,
-        "Grooming": calculatorData.groomingAnnual[grooming] ?? calculatorData.groomingAnnual.unsure,
-        "Training": calculatorData.trainingAnnual[training] ?? 0,
-        "Walking, daycare, or boarding": (calculatorData.careServicesAnnual[careServices] ?? 0) * multiplier("sizeCareMultipliers", size),
-        "Emergency fund reserve": emergencyFund
-      };
-
-      const recurringAnnual = Object.values(costs).reduce((sum, value) => sum + value, 0);
-      const startupCost = calculatorData.startupCosts[startup] ?? 0;
-      const puppyFirstYearBase = puppyBase.veterinaryCareMale + puppyBase.nutrition + puppyBase.essentials + puppyBase.obedienceClasses + puppyBase.licence + (insurance === "none" ? 0 : puppyBase.insurance * multiplier("insuranceOptionMultipliers", insurance, 1));
-      const firstYear = lifeStage === "puppy"
-        ? puppyFirstYearBase + costs.Grooming + costs["Walking, daycare, or boarding"] + emergencyFund + startupCost
-        : recurringAnnual + startupCost;
-
-      return {
-        costs,
-        lifeStage,
-        size,
-        foodTier,
-        insurance,
-        grooming,
-        training,
-        careServices,
-        startupCost,
-        emergencyFund,
-        recurringAnnual,
-        firstYear,
-        tenYear: lifeStage === "puppy" ? firstYear + recurringAnnual * 9 : recurringAnnual * 10,
-        fifteenYear: lifeStage === "puppy" ? firstYear + recurringAnnual * 14 : recurringAnnual * 15
-      };
-    };
+    const calculate = () => calculateDogCosts({
+      ...Object.fromEntries(new FormData(form)),
+      emergencyFund: annualEmergencyFund()
+    });
 
     const guidanceCards = (result) => {
       const cards = [];
@@ -631,6 +521,14 @@ const calculatorData = {
           </tr>
         `)
         .join("");
+
+      firstYearBreakdown.innerHTML = Object.entries(result.firstYearCosts)
+        .filter(([, yearly]) => yearly !== 0)
+        .map(([label, yearly]) => `<tr><td>${escapeHtml(label)}</td><td>${currency(yearly)}</td></tr>`)
+        .join("");
+      stageNote.textContent = result.lifeStage === "puppy"
+        ? "Ongoing estimates use adult costs after the first year."
+        : "Ongoing estimates exclude one-time starter supplies.";
 
       guidance.innerHTML = guidanceCards(result)
         .map(([title, body]) => `
